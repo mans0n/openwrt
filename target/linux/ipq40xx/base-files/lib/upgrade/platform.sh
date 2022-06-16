@@ -108,6 +108,7 @@ platform_do_upgrade() {
 	buffalo,wtr-m2133hp |\
 	cilab,meshpoint-one |\
 	davolink,gapd-7200 |\
+	davolink,gapd-7300 |\
 	edgecore,ecw5211 |\
 	edgecore,oap100 |\
 	engenius,eap2200 |\

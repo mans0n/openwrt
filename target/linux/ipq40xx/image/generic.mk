@@ -382,6 +382,19 @@ define Device/davolink_gapd-7200
 endef
 TARGET_DEVICES += davolink_gapd-7200
 
+define Device/davolink_gapd-7300
+	$(call Device/FitImage)
+	$(call Device/UbiFit)
+	DEVICE_VENDOR := Davolink
+	DEVICE_MODEL := GAPD-7300
+	SOC := qcom-ipq4018
+	BLOCKSIZE := 128k
+	PAGESIZE := 2048
+	DEVICE_PACKAGES := uboot-envtools
+	# DEVICE_PACKAGES += ipq-wifi-davolink_gapd-7300
+endef
+TARGET_DEVICES += davolink_gapd-7300
+
 define Device/devolo_magic-2-wifi-next
 	$(call Device/FitImage)
 	DEVICE_VENDOR := devolo

@@ -82,7 +82,8 @@ case "$FIRMWARE" in
 	plasmacloud,pa2200)
 		caldata_extract "0:ART" 0x1000 0x2f20
 		;;
-	davolink,gapd-7200)
+	davolink,gapd-7200 |\
+	davolink,gapd-7300)
 		caldata_extract "ART" 0x1000 0x2f20
 		ath10k_patch_mac $(macaddr_add $(mtd_get_mac_ascii APPSBLENV ethaddr) +2)
 		;;
@@ -165,7 +166,8 @@ case "$FIRMWARE" in
 	plasmacloud,pa2200)
 		caldata_extract "0:ART" 0x5000 0x2f20
 		;;
-	davolink,gapd-7200)
+	davolink,gapd-7200 |\
+	davolink,gapd-7300)
 		caldata_extract "ART" 0x5000 0x2f20
 		ath10k_patch_mac $(macaddr_add $(mtd_get_mac_ascii APPSBLENV ethaddr) +3)
 		;;
