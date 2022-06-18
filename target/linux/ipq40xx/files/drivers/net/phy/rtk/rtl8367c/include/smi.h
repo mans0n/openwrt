@@ -15,6 +15,7 @@
 #ifndef __SMI_H__
 #define __SMI_H__
 
+#include <linux/delay.h>
 #include <rtk_types.h>
 #include "rtk_error.h"
 
@@ -43,8 +44,8 @@
 
 #define ack_timer                   5
 
-#define DELAY                        10000
-#define CLK_DURATION(clk)            { int i; for(i=0; i<clk; i++); }
+#define DELAY                        10
+#define CLK_DURATION(clk)            ndelay(clk)
 
 rtk_int32 smi_read(rtk_uint32 mAddrs, rtk_uint32 *rData);
 rtk_int32 smi_write(rtk_uint32 mAddrs, rtk_uint32 rData);

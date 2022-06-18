@@ -19,12 +19,15 @@
 #include <linux/of_mdio.h>
 #include <linux/of_platform.h>
 #include <linux/of_gpio.h>
+#include <linux/gpio/consumer.h>
+#include <linux/spinlock.h>
 
 
 #include  "./rtl8367c/include/rtk_switch.h"
 #include  "./rtl8367c/include/port.h"
 #include  "./rtl8367c/include/vlan.h"
 #include  "./rtl8367c/include/rtl8367c_asicdrv_port.h"
+#include  "./rtl8367c/include/smi.h"
 
 struct rtk_gsw {
  	struct device           *dev;
@@ -41,6 +44,7 @@ extern void gsw_debug_proc_exit(void);
 extern int rtl8367s_swconfig_init( void (*reset_func)(void) );
 #endif
 
+#if defined(MDC_MDIO_OPERATION)
 /*mii_mgr_read/mii_mgr_write is the callback API for rtl8367 driver*/
 unsigned int mii_mgr_read(unsigned int phy_addr,unsigned int phy_register,unsigned int *read_data)
 {
@@ -67,6 +71,37 @@ unsigned int mii_mgr_write(unsigned int phy_addr,unsigned int phy_register,unsig
 	
 	return 0;
 }
+#elif defined(SPI_OPERATION)
+#else
+extern struct gpio_desc *smi_SCK;
+extern struct gpio_desc *smi_SDA;
+extern spinlock_t smi_lock;
+
+unsigned int gpio_direction(struct gpio_desc *gpioID, unsigned int direction)
+{
+	if (direction == GPIO_DIR_IN) {
+		gpiod_direction_input(gpioID);
+	} else {
+		gpiod_direction_output(gpioID, 1);
+	}
+
+	return 0;
+}
+
+unsigned int gpio_value_get(struct gpio_desc *gpioID, unsigned int *pData)
+{
+	*pData = !!gpiod_get_value(gpioID);
+
+	return 0;
+}
+
+unsigned int gpio_value_set(struct gpio_desc *gpioID, unsigned int data)
+{
+	gpiod_set_value(gpioID, data);
+
+	return 0;
+}
+#endif
 
 static int rtl8367s_hw_reset(void)
 {
@@ -230,12 +265,16 @@ MODULE_DEVICE_TABLE(of, rtk_gsw_match);
 
 static int rtk_gsw_probe(struct platform_device *pdev)
 {
+	struct device *dev = &pdev->dev;
 	struct device_node *np = pdev->dev.of_node;
 	struct device_node *mdio;
 	struct mii_bus *mdio_bus;
 	struct rtk_gsw *gsw;
 	const char *pm;
 
+	mdio = NULL;
+	mdio_bus = NULL;
+#if defined(MDC_MDIO_OPERATION)
 	mdio = of_parse_phandle(np, "mediatek,mdio", 0);
 
 	if (!mdio)
@@ -245,6 +284,17 @@ static int rtk_gsw_probe(struct platform_device *pdev)
 
 	if (!mdio_bus)
 		return -EPROBE_DEFER;
+#elif defined(SPI_OPERATION)
+#else
+	/* Fetch MDIO pins */
+	smi_SCK = devm_gpiod_get_optional(dev, "sck", GPIOD_OUT_LOW);
+	if (IS_ERR(smi_SCK))
+		return PTR_ERR(smi_SCK);
+	smi_SDA = devm_gpiod_get_optional(dev, "sda", GPIOD_OUT_LOW);
+	if (IS_ERR(smi_SDA))
+		return PTR_ERR(smi_SDA);
+	spin_lock_init(&smi_lock);
+#endif
 
 	gsw = devm_kzalloc(&pdev->dev, sizeof(struct rtk_gsw), GFP_KERNEL);
 	

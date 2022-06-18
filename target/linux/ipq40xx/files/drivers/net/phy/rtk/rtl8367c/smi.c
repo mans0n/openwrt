@@ -13,6 +13,8 @@
  */
 
 
+#include <linux/gpio/consumer.h>
+#include <linux/spinlock.h>
 #include <rtk_types.h>
 #include <smi.h>
 #include "rtk_error.h"
@@ -64,13 +66,19 @@ extern u32 mii_mgr_write(u32 phy_addr, u32 phy_register, u32 write_data);
 /*  I2C porting                                                                */
 /*******************************************************************************/
 /* Define the GPIO ID for SCK & SDA */
-rtk_uint32  smi_SCK = 1;    /* GPIO used for SMI Clock Generation */
-rtk_uint32  smi_SDA = 2;    /* GPIO used for SMI Data signal */
+struct gpio_desc *smi_SCK;    /* GPIO used for SMI Clock Generation */
+struct gpio_desc *smi_SDA;    /* GPIO used for SMI Data signal */
+spinlock_t smi_lock;
+static unsigned long flags;
 
 /* I2C, redefine/implement the following Macro */
-#define GPIO_DIRECTION_SET(gpioID, direction)
-#define GPIO_DATA_SET(gpioID, data)
-#define GPIO_DATA_GET(gpioID, pData)
+#define u32      unsigned int
+extern u32 gpio_direction(struct gpio_desc *gpioID, u32 direction);
+extern u32 gpio_value_get(struct gpio_desc *gpioID, u32 *pData);
+extern u32 gpio_value_set(struct gpio_desc *gpioID, u32 data);
+#define GPIO_DIRECTION_SET(gpioID, direction) gpio_direction(gpioID, direction)
+#define GPIO_DATA_SET(gpioID, data)           gpio_value_set(gpioID, data)
+#define GPIO_DATA_GET(gpioID, pData)          gpio_value_get(gpioID, pData)
 
 
 
@@ -81,12 +89,22 @@ rtk_uint32  smi_SDA = 2;    /* GPIO used for SMI Data signal */
 static void rtlglue_drvMutexLock(void)
 {
     /* It is empty currently. Implement this function if Lock/Unlock function is needed */
+#if defined(MDC_MDIO_OPERATION)
+#elif defined(SPI_OPERATION)
+#else
+    spin_lock_irqsave(&smi_lock, flags);
+#endif
     return;
 }
 
 static void rtlglue_drvMutexUnlock(void)
 {
     /* It is empty currently. Implement this function if Lock/Unlock function is needed */
+#if defined(MDC_MDIO_OPERATION)
+#elif defined(SPI_OPERATION)
+#else
+    spin_unlock_irqrestore(&smi_lock, flags);
+#endif
     return;
 }
 
