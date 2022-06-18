@@ -388,7 +388,7 @@ static rtk_api_ret_t _rtk_switch_init_8367c(void)
              if((retVal = rtl8367c_getAsicPHYOCPReg(port, 0xA428, &regData)) != RT_ERR_OK)
                 return retVal;
 
-             regData &= ~(0x0200);
+             regData |= (0x0200);
              if((retVal = rtl8367c_setAsicPHYOCPReg(port, 0xA428, regData)) != RT_ERR_OK)
                  return retVal;
 
