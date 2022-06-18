@@ -193,11 +193,33 @@ static int rtl8367s_vlan_config(int want_at_p0)
 
 static int rtl8367s_hw_init(void)
 {
+	struct device_node *np = _gsw->dev->of_node;
+	unsigned num_initvals;
+	const __be32 *paddr;
 
 	rtl8367s_hw_reset();
 
 	if(rtk_switch_init())
 	        return -1;
+
+	paddr = of_get_property(np, "realtek,initvals", &num_initvals);
+	if (paddr) {
+		int i;
+		typedef unsigned int u32;
+		dev_info(_gsw->dev, "applying initvals from DTS\n");
+
+		if (num_initvals < (2 * sizeof(*paddr)))
+			return -EINVAL;
+
+		num_initvals /= sizeof(*paddr);
+
+		for (i = 0; i < num_initvals - 1; i += 2) {
+			u32 reg = be32_to_cpup(paddr + i);
+			u32 val = be32_to_cpup(paddr + i + 1);
+
+			rtl8367c_setAsicReg(reg, val);
+		}
+	}
 
 	mdelay(500);
 

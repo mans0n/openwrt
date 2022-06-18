@@ -10,10 +10,10 @@
 	compatible = "davolink,gapd-7300", "qcom,ipq4018";
 
 	aliases {
-		led-boot = &led_power;
-		led-failsafe = &led_power;
-		led-running = &led_power;
-		led-upgrade = &led_power;
+		led-boot = &led_wlan2g;
+		led-failsafe = &led_wlan2g;
+		led-running = &led_wlan2g;
+		led-upgrade = &led_wlan2g;
 	};
 
 	soc {
@@ -117,24 +117,27 @@
 			linux,default-trigger = "phy1tpt";
 		};
 
-		wlan2g {
+		led_wlan2g: wlan2g {
 			label = "green:wlan2g";
 			gpios = <&tlmm 3 GPIO_ACTIVE_LOW>;
 			linux,default-trigger = "phy0tpt";
 		};
 
 		led_power: power {
+			status = "disabled";
 			label = "red:power";
 			gpios = <&pca9570 0 GPIO_ACTIVE_HIGH>;
 		};
 
 		wps {
+			status = "disabled";
 			label = "green:wps";
 			gpios = <&pca9570 3 GPIO_ACTIVE_LOW>;
 		};
 	};
 
 	i2c {
+		status = "disabled";
 		compatible = "i2c-gpio";
 		sda-gpios = <&tlmm 5 (GPIO_ACTIVE_HIGH|GPIO_OPEN_DRAIN)>;
 		scl-gpios = <&tlmm 1 (GPIO_ACTIVE_HIGH|GPIO_OPEN_DRAIN)>;
@@ -154,6 +157,36 @@
 				line-name = "usb-power";
 			};
 		};
+	};
+
+	rtkgsw {
+		compatible = "mediatek,rtk-gsw";
+		sda-gpios = <&tlmm 5 (GPIO_ACTIVE_HIGH|GPIO_OPEN_DRAIN)>;
+		sck-gpios = <&tlmm 1 (GPIO_ACTIVE_HIGH|GPIO_OPEN_DRAIN)>;
+		mediatek,reset-pin = <&tlmm 0 GPIO_ACTIVE_HIGH>;
+
+		realtek,initvals = <
+			/*
+			 * PORT0: WAN port
+			 * PORT1: LAN port #1
+			 * PORT2: QCA8075 PHY4 (IPQ4018 MAC5)
+			 * PORT3: QCA8075 PHY0 (IPQ4018 MAC1)
+			 * PORT4: N/C
+			 * port isolation: PORT0 <-> PORT2, PORT1 <-> PORT3
+			 */
+			0x08a2 0x0004 /* PORT_ISOLATION_PORT0_MASK */
+			0x08a3 0x0008 /* PORT_ISOLATION_PORT1_MASK */
+			0x08a4 0x0001 /* PORT_ISOLATION_PORT2_MASK */
+			0x08a5 0x0002 /* PORT_ISOLATION_PORT3_MASK */
+			/*
+			 * LED0: 10/100 speed/act
+			 * LED1: link/act
+			 * LED2: 10/100 speed/act
+			 * blue LED: (LED1 & !LED0) -> 500/1000 speed/act
+			 * green LED: (LED2) -> 10/100 speed/act
+			 */
+			0x1b03 0x0929 /* LED_CONFIGURATION */
+		>;
 	};
 };
 
