@@ -1,0 +1,24 @@
+--- a/arch/arm/boot/dts/bcm47094-asus-rt-ac88u.dts
++++ b/arch/arm/boot/dts/bcm47094-asus-rt-ac88u.dts
+@@ -95,6 +95,7 @@
+ 	};
+ 
+ 	switch {
++		status = "disabled";
+ 		compatible = "realtek,rtl8365mb";
+ 		/* 7 = MDIO (has input reads), 6 = MDC (clock, output only) */
+ 		mdc-gpios = <&chipcommon 6 GPIO_ACTIVE_HIGH>;
+@@ -169,6 +170,13 @@
+ 			};
+ 		};
+ 	};
++
++	rtkgsw {
++		compatible = "mediatek,rtk-gsw";
++		sda-gpios = <&chipcommon 7 GPIO_ACTIVE_HIGH>;
++		sck-gpios = <&chipcommon 6 GPIO_ACTIVE_HIGH>;
++		mediatek,reset-pin = <&chipcommon 10 GPIO_ACTIVE_HIGH>;
++	};
+ };
+ 
+ &srab {
