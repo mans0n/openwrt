@@ -481,6 +481,9 @@ static int rtl8367_sw_get_port_link(struct switch_dev *dev, int port,
 	case 2:
 		link->speed = SWITCH_PORT_SPEED_1000;
 		break;
+	case 3:
+		link->speed = SWITCH_PORT_SPEED_500;
+		break;
 	default:
 		link->speed = SWITCH_PORT_SPEED_UNKNOWN;
 		break;

@@ -92,6 +92,8 @@ speed_str(int speed)
 		return "10baseT";
 	case 100:
 		return "100baseT";
+	case 500:
+		return "Giga Lite";
 	case 1000:
 		return "1000baseT";
 	default:
