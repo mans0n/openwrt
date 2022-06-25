@@ -793,6 +793,32 @@ static int rtl8380_configure_int_rtl8218b(struct phy_device *phydev)
 			i++;
 		}
 	}
+
+	/* Enable Giga Lite */
+	for (p = 0; p < 8; p++) {
+		/* Set GPHY page to copper */
+		phy_write_paged(phydev, RTL821X_PAGE_GPHY, RTL821XINT_MEDIA_PAGE_SELECT, RTL821X_MEDIA_PAGE_COPPER);
+
+		/* My 500M-Full Ability Enable Option */
+		val = phy_package_port_read_paged(phydev, p, 0x0a4a, 0x11);
+		val |= (1 << 8);
+		phy_package_port_write_paged(phydev, p, 0x0a4a, 0x11, val);
+
+		/* bit[2]: configure 2-pair auto-downspeed */
+		/* bit[9]: configure retry speed down to 500M */
+		val = phy_package_port_read_paged(phydev, p, 0x0a44, 0x11);
+		val |= (1 << 9) | (1 << 2);
+		phy_package_port_write_paged(phydev, p, 0x0a44, 0x11, val);
+
+		/* For Giga Lite (per-port) */
+		val = phy_package_port_read_paged(phydev, p, 0x0a42, 0x14);
+		val |= (1 << 9);
+		phy_package_port_write_paged(phydev, p, 0x0a42, 0x14, val);
+
+		/* GPHY page to auto */
+		phy_write_paged(phydev, RTL821X_PAGE_GPHY, RTL821XINT_MEDIA_PAGE_SELECT, RTL821X_MEDIA_PAGE_AUTO);
+	}
+
 	return 0;
 }
 
