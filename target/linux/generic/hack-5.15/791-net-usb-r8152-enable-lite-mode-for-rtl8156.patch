@@ -1,0 +1,15 @@
+--- a/drivers/net/usb/r8152.c
++++ b/drivers/net/usb/r8152.c
+@@ -7550,10 +7550,10 @@ static void r8156_hw_phy_cfg(struct r815
+ 	rtl_green_en(tp, test_bit(GREEN_ETHERNET, &tp->flags));
+ 
+ 	data = ocp_reg_read(tp, 0xa428);
+-	data &= ~BIT(9);
++	data |= BIT(9);
+ 	ocp_reg_write(tp, 0xa428, data);
+ 	data = ocp_reg_read(tp, 0xa5ea);
+-	data &= ~BIT(0);
++	data |= BIT(0);
+ 	ocp_reg_write(tp, 0xa5ea, data);
+ 	tp->ups_info.lite_mode = 0;
+ 
