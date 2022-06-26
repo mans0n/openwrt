@@ -1,0 +1,22 @@
+--- a/drivers/net/ethernet/realtek/r8169_phy_config.c
++++ b/drivers/net/ethernet/realtek/r8169_phy_config.c
+@@ -70,6 +70,11 @@ static void __rtl_writephy_batch(struct
+ 
+ #define rtl_writephy_batch(p, a) __rtl_writephy_batch(p, a, ARRAY_SIZE(a))
+ 
++static void rtl8168g_enable_giga_lite(struct phy_device *phydev)
++{
++	phy_modify_paged(phydev, 0x0a42, 0x14, 0x0000, 0x0200);
++}
++
+ static void rtl8168f_config_eee_phy(struct phy_device *phydev)
+ {
+ 	r8168d_modify_extpage(phydev, 0x0020, 0x15, 0, BIT(8));
+@@ -862,6 +867,7 @@ static void rtl8168g_1_hw_phy_config(str
+ 	phy_write(phydev, 0x1f, 0x0000);
+ 
+ 	rtl8168g_disable_aldps(phydev);
++	rtl8168g_enable_giga_lite(phydev);
+ 	rtl8168g_config_eee_phy(phydev);
+ }
+ 
