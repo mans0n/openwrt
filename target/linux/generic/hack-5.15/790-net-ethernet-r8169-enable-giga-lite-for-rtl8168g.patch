@@ -20,3 +20,11 @@
  	rtl8168g_config_eee_phy(phydev);
  }
  
+@@ -971,6 +977,7 @@ static void rtl8168h_2_hw_phy_config(str
+ 	phy_modify_paged(phydev, 0x0a44, 0x11, BIT(7), 0);
+ 
+ 	rtl8168g_disable_aldps(phydev);
++	rtl8168g_enable_giga_lite(phydev);
+ 	rtl8168g_config_eee_phy(phydev);
+ }
+ 
