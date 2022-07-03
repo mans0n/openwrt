@@ -1,0 +1,50 @@
+--- a/drivers/net/usb/r8152.c
++++ b/drivers/net/usb/r8152.c
+@@ -5657,6 +5657,18 @@ static void r8153_aldps_en(struct r8152
+ 	tp->ups_info.aldps = enable;
+ }
+ 
++static void r8153_enable_giga_lite(struct r8152 *tp)
++{
++	u16 data;
++
++	data = ocp_reg_read(tp, 0xa4a2);
++	data |= BIT(8);
++	ocp_reg_write(tp, 0xa4a2, data);
++	data = ocp_reg_read(tp, 0xa428);
++	data |= BIT(9);
++	ocp_reg_write(tp, 0xa428, data);
++}
++
+ static void r8153_hw_phy_cfg(struct r8152 *tp)
+ {
+ 	u32 ocp_data;
+@@ -5705,6 +5717,8 @@ static void r8153_hw_phy_cfg(struct r815
+ 	r8153_aldps_en(tp, true);
+ 	r8152b_enable_fc(tp);
+ 
++	r8153_enable_giga_lite(tp);
++
+ 	switch (tp->version) {
+ 	case RTL_VER_03:
+ 	case RTL_VER_04:
+@@ -5833,6 +5847,8 @@ static void r8153b_hw_phy_cfg(struct r81
+ 	r8153_aldps_en(tp, true);
+ 	r8152b_enable_fc(tp);
+ 
++	r8153_enable_giga_lite(tp);
++
+ 	set_bit(PHY_RESET, &tp->flags);
+ }
+ 
+@@ -7549,9 +7565,7 @@ static void r8156_hw_phy_cfg(struct r815
+ 
+ 	rtl_green_en(tp, test_bit(GREEN_ETHERNET, &tp->flags));
+ 
+-	data = ocp_reg_read(tp, 0xa428);
+-	data |= BIT(9);
+-	ocp_reg_write(tp, 0xa428, data);
++	r8153_enable_giga_lite(tp);
+ 	data = ocp_reg_read(tp, 0xa5ea);
+ 	data |= BIT(0);
+ 	ocp_reg_write(tp, 0xa5ea, data);
