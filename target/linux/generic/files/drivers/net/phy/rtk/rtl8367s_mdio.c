@@ -287,7 +287,6 @@ MODULE_DEVICE_TABLE(of, rtk_gsw_match);
 
 static int rtk_gsw_probe(struct platform_device *pdev)
 {
-	struct device *dev = &pdev->dev;
 	struct device_node *np = pdev->dev.of_node;
 	struct device_node *mdio;
 	struct mii_bus *mdio_bus;
@@ -309,10 +308,10 @@ static int rtk_gsw_probe(struct platform_device *pdev)
 #elif defined(SPI_OPERATION)
 #else
 	/* Fetch MDIO pins */
-	smi_SCK = devm_gpiod_get_optional(dev, "sck", GPIOD_OUT_LOW);
+	smi_SCK = devm_gpiod_get_optional(&pdev->dev, "sck", GPIOD_OUT_LOW);
 	if (IS_ERR(smi_SCK))
 		return PTR_ERR(smi_SCK);
-	smi_SDA = devm_gpiod_get_optional(dev, "sda", GPIOD_OUT_LOW);
+	smi_SDA = devm_gpiod_get_optional(&pdev->dev, "sda", GPIOD_OUT_LOW);
 	if (IS_ERR(smi_SDA))
 		return PTR_ERR(smi_SDA);
 	spin_lock_init(&smi_lock);
