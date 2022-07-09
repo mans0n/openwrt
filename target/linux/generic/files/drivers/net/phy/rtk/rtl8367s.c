@@ -21,17 +21,21 @@
 
 //include from rtl8367c dir
 #include  "./rtl8367c/include/rtk_switch.h"
+#include  "./rtl8367c/include/rtk_error.h"
 #include  "./rtl8367c/include/vlan.h"
 #include  "./rtl8367c/include/stat.h"
 #include  "./rtl8367c/include/port.h"
 
 #define RTL8367C_SW_CPU_PORT    6
+#define RTL8370M_SW_CPU_PORT    9
 
  //RTL8367C_PHY_PORT_NUM + ext0 + ext1
 #define RTL8367C_NUM_PORTS 7 
+#define RTL8370M_NUM_PORTS 10
 #define RTL8367C_NUM_VIDS  4096   
 
 struct rtl8367_priv {
+	switch_chip_t		switch_chip;
 	struct switch_dev	swdev;
 	bool			global_vlan_enable;
 };
@@ -50,6 +54,7 @@ struct rtl8367_vlan_info {
 struct rtl8367_priv  rtl8367_priv_data;
 
 unsigned int rtl8367c_port_id[RTL8367C_NUM_PORTS]={0,1,2,3,4,EXT_PORT1,EXT_PORT0};
+unsigned int rtl8370m_port_id[RTL8370M_NUM_PORTS]={0,1,2,3,4,5,6,7,EXT_PORT1,EXT_PORT0};
 
 void (*rtl8367_switch_reset_func)(void)=NULL;
 
@@ -121,13 +126,20 @@ static  struct rtl8367_mib_counter  rtl8367c_mib_counters[] = {
 /*rtl8367c  proprietary switch API wrapper */
 static inline unsigned int rtl8367c_sw_to_phy_port(int port)
 {
-	return rtl8367c_port_id[port];
+	switch (rtl8367_priv_data.switch_chip) {
+	case CHIP_RTL8367C:
+		return rtl8367c_port_id[port];
+	case CHIP_RTL8370M:
+		return rtl8370m_port_id[port];
+	default:
+		return -1;
+	}
 }
 
-static inline unsigned int rtl8367c_portmask_phy_to_sw(rtk_portmask_t phy_portmask)
+static inline unsigned int rtl8367c_portmask_phy_to_sw(struct switch_dev *dev, rtk_portmask_t phy_portmask)
 {
 	int i;
-	for (i = 0; i < RTL8367C_NUM_PORTS; i++) {
+	for (i = 0; i < dev->ports; i++) {
 		if(RTK_PORTMASK_IS_PORT_SET(phy_portmask,rtl8367c_sw_to_phy_port(i))) {
 			RTK_PORTMASK_PORT_CLEAR(phy_portmask,rtl8367c_sw_to_phy_port(i));
 			RTK_PORTMASK_PORT_SET(phy_portmask,i);
@@ -174,7 +186,7 @@ static int rtl8367c_is_vlan_valid(unsigned int vlan)
 	return 1;
 }
 
-static int rtl8367c_get_vlan( unsigned short vid, struct rtl8367_vlan_info *vlan)
+static int rtl8367c_get_vlan(struct switch_dev *dev, unsigned short vid, struct rtl8367_vlan_info *vlan)
 {	
 	rtk_vlan_cfg_t vlan_cfg;
 
@@ -187,21 +199,21 @@ static int rtl8367c_get_vlan( unsigned short vid, struct rtl8367_vlan_info *vlan
        	return -EINVAL;		
 	
 	vlan->vid = vid;
-	vlan->member = rtl8367c_portmask_phy_to_sw(vlan_cfg.mbr);	
-	vlan->untag = rtl8367c_portmask_phy_to_sw(vlan_cfg.untag);	
+	vlan->member = rtl8367c_portmask_phy_to_sw(dev, vlan_cfg.mbr);	
+	vlan->untag = rtl8367c_portmask_phy_to_sw(dev, vlan_cfg.untag);	
 	vlan->fid = vlan_cfg.fid_msti;
 
 	return 0;
 }
 
-static int rtl8367c_set_vlan( unsigned short vid, u32 mbr, u32 untag, u8 fid)
+static int rtl8367c_set_vlan(struct switch_dev *dev, unsigned short vid, u32 mbr, u32 untag, u8 fid)
 {	
 	rtk_vlan_cfg_t vlan_cfg;
 	int i;
 
 	memset(&vlan_cfg, 0x00, sizeof(rtk_vlan_cfg_t));	
 
-	for (i = 0; i < RTL8367C_NUM_PORTS; i++) {
+	for (i = 0; i < dev->ports; i++) {
 		if (mbr & (1 << i)) {
 			RTK_PORTMASK_PORT_SET(vlan_cfg.mbr, rtl8367c_sw_to_phy_port(i));
 			if(untag & (1 << i))
@@ -214,22 +226,22 @@ static int rtl8367c_set_vlan( unsigned short vid, u32 mbr, u32 untag, u8 fid)
 }
 
 
-static int rtl8367c_get_pvid( int port, int *pvid)
+static int rtl8367c_get_pvid(struct switch_dev *dev, int port, int *pvid)
 {
 	u32 prio=0;
 	
-	if (port >= RTL8367C_NUM_PORTS)
+	if (port >= dev->ports)
 		return -EINVAL;		
 
 	return rtk_vlan_portPvid_get(rtl8367c_sw_to_phy_port(port),pvid,&prio);
 }
 
 
-static int rtl8367c_set_pvid( int port, int pvid)
+static int rtl8367c_set_pvid(struct switch_dev *dev, int port, int pvid)
 {
 	u32 prio=0;
 	
-	if (port >= RTL8367C_NUM_PORTS)
+	if (port >= dev->ports)
 		return -EINVAL;		
 
 	return rtk_vlan_portPvid_set(rtl8367c_sw_to_phy_port(port),pvid,prio);
@@ -239,6 +251,16 @@ static int rtl8367c_get_port_link(int port, int *link, int *speed, int *duplex)
 {
 	
 	if(rtk_port_phyStatus_get(rtl8367c_sw_to_phy_port(port),(rtk_port_linkStatus_t *)link,
+					(rtk_port_speed_t *)speed,(rtk_port_duplex_t *)duplex))
+		return -EINVAL;
+
+	return 0;
+}
+
+static int rtl8370m_get_port_link(int port, int *link, int *speed, int *duplex)
+{
+	
+	if(rtk_port_phyStatus_get_old(rtl8367c_sw_to_phy_port(port),(rtk_port_linkStatus_t *)link,
 					(rtk_port_speed_t *)speed,(rtk_port_duplex_t *)duplex))
 		return -EINVAL;
 
@@ -286,7 +308,7 @@ static int rtl8367_sw_reset_port_mibs(struct switch_dev *dev,
 	int port;
 
 	port = val->port_vlan;
-	if (port >= RTL8367C_NUM_PORTS)
+	if (port >= dev->ports)
 		return -EINVAL;
 
 	return rtl8367c_reset_port_mibs(port);
@@ -300,7 +322,7 @@ static int rtl8367_sw_get_port_mib(struct switch_dev *dev,
 	unsigned long long counter = 0;
 	static char mib_buf[4096];
 
-	if (val->port_vlan >= RTL8367C_NUM_PORTS)
+	if (val->port_vlan >= dev->ports)
 		return -EINVAL;
 
 	len += snprintf(mib_buf + len, sizeof(mib_buf) - len,
@@ -340,14 +362,14 @@ static int rtl8367_sw_get_vlan_info(struct switch_dev *dev,
 
 	memset(vlan_buf, '\0', sizeof(vlan_buf));
 
-	err = rtl8367c_get_vlan(val->port_vlan, &vlan);
+	err = rtl8367c_get_vlan(dev, val->port_vlan, &vlan);
 	if (err)
 		return err;
 
 	len += snprintf(vlan_buf + len, sizeof(vlan_buf) - len,
 			"VLAN %d: Ports: '", vlan.vid);
 
-	for (i = 0; i <RTL8367C_NUM_PORTS; i++) {
+	for (i = 0; i < dev->ports; i++) {
 		if (!(vlan.member & (1 << i)))
 			continue;
 
@@ -375,12 +397,12 @@ static int rtl8367_sw_get_vlan_ports(struct switch_dev *dev, struct switch_val *
 	if (!rtl8367c_is_vlan_valid(val->port_vlan))
 		return -EINVAL;
 
-	if(rtl8367c_get_vlan(val->port_vlan, &vlan))
+	if(rtl8367c_get_vlan(dev, val->port_vlan, &vlan))
 		return -EINVAL;
 
 	port = &val->value.ports[0];
 	val->len = 0;
-	for (i = 0; i <RTL8367C_NUM_PORTS ; i++) {
+	for (i = 0; i < dev->ports ; i++) {
 		if (!(vlan.member & BIT(i)))
 			continue;
 
@@ -418,11 +440,11 @@ static int rtl8367_sw_set_vlan_ports(struct switch_dev *dev, struct switch_val *
 		 * To ensure that we have a valid MC entry for this VLAN,
 		 * initialize the port VLAN ID here.
 		 */
-		err = rtl8367c_get_pvid(port->id, &pvid);
+		err = rtl8367c_get_pvid(dev, port->id, &pvid);
 		if (err < 0)
 			return err;
 		if (pvid == 0) {
-			err = rtl8367c_set_pvid(port->id, val->port_vlan);
+			err = rtl8367c_set_pvid(dev, port->id, val->port_vlan);
 			if (err < 0)
 				return err;
 		}
@@ -430,20 +452,20 @@ static int rtl8367_sw_set_vlan_ports(struct switch_dev *dev, struct switch_val *
 
 	//pr_info("[%s] vid=%d , mem=%x,untag=%x,fid=%d \n",__func__,val->port_vlan,member,untag,fid);
 
-	return rtl8367c_set_vlan(val->port_vlan, member, untag, fid);	
+	return rtl8367c_set_vlan(dev, val->port_vlan, member, untag, fid);	
 
 }
 
 
 static int rtl8367_sw_get_port_pvid(struct switch_dev *dev, int port, int *val)
 {
-	return rtl8367c_get_pvid(port, val);
+	return rtl8367c_get_pvid(dev, port, val);
 }
 
 
 static int rtl8367_sw_set_port_pvid(struct switch_dev *dev, int port, int val)
 {	
-	return rtl8367c_set_pvid(port, val);
+	return rtl8367c_set_pvid(dev, port, val);
 }
 
 
@@ -460,12 +482,25 @@ static int rtl8367_sw_reset_switch(struct switch_dev *dev)
 static int rtl8367_sw_get_port_link(struct switch_dev *dev, int port,
 				    struct switch_port_link *link)
 {	
+	struct rtl8367_priv *priv = container_of(dev, struct rtl8367_priv, swdev);
+	int (*get_port_link)(int port, int *link, int *speed, int *duplex);
 	int speed;
 
-	if (port >= RTL8367C_NUM_PORTS)
+	if (port >= dev->ports)
 		return -EINVAL;
 
-	if(rtl8367c_get_port_link(port,(int *)&link->link,(int *)&speed,(int *)&link->duplex))
+	switch (priv->switch_chip) {
+	case CHIP_RTL8367C:
+		get_port_link = &rtl8367c_get_port_link;
+		break;
+	case CHIP_RTL8370M:
+		get_port_link = &rtl8370m_get_port_link;
+		break;
+	default:
+		return -ENOTSUPP;
+	}
+
+	if(get_port_link(port,(int *)&link->link,(int *)&speed,(int *)&link->duplex))
 		return -EINVAL;		
 
 	if (!link->link)
@@ -482,7 +517,10 @@ static int rtl8367_sw_get_port_link(struct switch_dev *dev, int port,
 		link->speed = SWITCH_PORT_SPEED_1000;
 		break;
 	case 3:
-		link->speed = SWITCH_PORT_SPEED_500;
+		if (priv->switch_chip == CHIP_RTL8367C)
+			link->speed = SWITCH_PORT_SPEED_500;
+		else
+			link->speed = SWITCH_PORT_SPEED_UNKNOWN;
 		break;
 	default:
 		link->speed = SWITCH_PORT_SPEED_UNKNOWN;
@@ -569,12 +607,33 @@ int rtl8367s_swconfig_init(void (*reset_func)(void))
 	memset(priv, 0, sizeof(struct rtl8367_priv));	
 	priv->global_vlan_enable =0;
 
-	dev->name = "RTL8367C";
-	dev->cpu_port = RTL8367C_SW_CPU_PORT;
-	dev->ports = RTL8367C_NUM_PORTS;
-	dev->vlans = RTL8367C_NUM_VIDS;
-	dev->ops = &rtl8367_sw_ops;
-	dev->alias = "RTL8367C";		
+	if(rtk_switch_probe(&priv->switch_chip) != RT_ERR_OK)
+		return -ENOTSUPP;
+
+	switch (priv->switch_chip) {
+	case CHIP_RTL8367C:
+		dev->name = "RTL8367C";
+		dev->cpu_port = RTL8367C_SW_CPU_PORT;
+		dev->ports = RTL8367C_NUM_PORTS;
+		dev->vlans = RTL8367C_NUM_VIDS;
+		dev->ops = &rtl8367_sw_ops;
+		dev->alias = "RTL8367C";		
+		break;
+	case CHIP_RTL8370M:
+		dev->name = "RTL8370M";
+		dev->cpu_port = RTL8370M_SW_CPU_PORT;
+		dev->ports = RTL8370M_NUM_PORTS;
+		dev->vlans = RTL8367C_NUM_VIDS;
+		dev->ops = &rtl8367_sw_ops;
+		dev->alias = "RTL8370M";		
+		break;
+	case CHIP_RTL8370B:
+	case CHIP_RTL8364B:
+	case CHIP_RTL8363SC_VB:
+	default:
+		return -ENOTSUPP;
+	}
+
 	err = register_switch(dev, NULL);
 
 	pr_info("[%s]\n",__func__);

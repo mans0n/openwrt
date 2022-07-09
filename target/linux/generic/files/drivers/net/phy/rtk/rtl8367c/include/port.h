@@ -329,6 +329,7 @@ extern rtk_api_ret_t rtk_port_phyForceModeAbility_get(rtk_port_t port, rtk_port_
  *      API will return auto negotiation status of phy.
  */
 extern rtk_api_ret_t rtk_port_phyStatus_get(rtk_port_t port, rtk_port_linkStatus_t *pLinkStatus, rtk_port_speed_t *pSpeed, rtk_port_duplex_t *pDuplex);
+extern rtk_api_ret_t rtk_port_phyStatus_get_old(rtk_port_t port, rtk_port_linkStatus_t *pLinkStatus, rtk_port_speed_t *pSpeed, rtk_port_duplex_t *pDuplex);
 
 /* Function Name:
  *      rtk_port_macForceLink_set

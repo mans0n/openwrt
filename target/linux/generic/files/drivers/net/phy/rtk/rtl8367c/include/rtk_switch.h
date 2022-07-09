@@ -38,6 +38,7 @@ typedef enum switch_chip_e
 {
     CHIP_RTL8367C = 0,
     CHIP_RTL8370B,
+    CHIP_RTL8370M,
     CHIP_RTL8364B,
     CHIP_RTL8363SC_VB,
     CHIP_END

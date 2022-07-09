@@ -1039,6 +1039,44 @@ rtk_api_ret_t rtk_port_phyStatus_get(rtk_port_t port, rtk_port_linkStatus_t *pLi
     return RT_ERR_OK;
 }
 
+rtk_api_ret_t rtk_port_phyStatus_get_old(rtk_port_t port, rtk_port_linkStatus_t *pLinkStatus, rtk_port_speed_t *pSpeed, rtk_port_duplex_t *pDuplex)
+{
+    rtk_api_ret_t retVal;
+    rtk_uint32 phyData;
+
+    /* Check initialization state */
+    RTK_CHK_INIT_STATE();
+
+    /* Check Port Valid */
+    RTK_CHK_PORT_IS_UTP(port);
+
+    if( (NULL == pLinkStatus) || (NULL == pSpeed) || (NULL == pDuplex) )
+        return RT_ERR_NULL_POINTER;
+
+    /*Get PHY resolved register*/
+    if ((retVal = rtl8367c_getAsicPHYReg(rtk_switch_port_L2P_get(port), 17, &phyData)) != RT_ERR_OK)
+        return retVal;
+
+    /*check link status*/
+    *pLinkStatus = (phyData&0x0400) >> 10;
+
+    if (phyData & (1<<11))
+    {
+        /*check link speed*/
+        *pSpeed = (phyData&0xc000) >> 14;
+
+        /*check link duplex*/
+        *pDuplex = (phyData&0x2000) >> 13;
+    }
+    else
+    {
+        *pSpeed = 0;
+        *pDuplex = 0;
+    }
+
+    return RT_ERR_OK;
+}
+
 /* Function Name:
  *      rtk_port_macForceLink_set
  * Description:

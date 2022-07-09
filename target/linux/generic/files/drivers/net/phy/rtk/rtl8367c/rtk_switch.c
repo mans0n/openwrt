@@ -760,6 +760,10 @@ rtk_api_ret_t rtk_switch_probe(switch_chip_t *pSwitchChip)
             *pSwitchChip = CHIP_RTL8370B;
             halCtrl = &rtl8370b_hal_Ctrl;
             break;
+        case 0x6088:
+            *pSwitchChip = CHIP_RTL8370M;
+            halCtrl = &rtl8370b_hal_Ctrl;
+            break;
         case 0x0801:
         case 0x6511:
             if( (regValue & 0x00F0) == 0x0080)
@@ -1388,6 +1392,8 @@ rtk_api_ret_t rtk_switch_init(void)
         case CHIP_RTL8370B:
             if((retVal = _rtk_switch_init_8370b()) != RT_ERR_OK)
                 return retVal;
+            break;
+        case CHIP_RTL8370M:
             break;
         case CHIP_RTL8364B:
             if((retVal = _rtk_switch_init_8364b()) != RT_ERR_OK)
