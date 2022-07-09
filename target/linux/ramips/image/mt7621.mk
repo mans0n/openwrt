@@ -939,6 +939,21 @@ define Device/iptime_t5004
 endef
 TARGET_DEVICES += iptime_t5004
 
+define Device/iptime_t5008
+  $(Device/dsa-migration)
+  BLOCKSIZE := 128k
+  PAGESIZE := 2048
+  KERNEL_SIZE := 4096k
+  IMAGE_SIZE := 129280k
+  UBINIZE_OPTS := -E 5
+  UIMAGE_NAME := t5008
+  IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
+  DEVICE_VENDOR := ipTIME
+  DEVICE_MODEL := T5008
+  DEVICE_PACKAGES := swconfig -wpad-basic-wolfssl
+endef
+TARGET_DEVICES += iptime_t5008
+
 define Device/jcg_jhr-ac876m
   $(Device/dsa-migration)
   IMAGE_SIZE := 16064k
