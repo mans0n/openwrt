@@ -202,6 +202,14 @@ static int rtl8367s_hw_init(void)
 	if(rtk_switch_init())
 	        return -1;
 
+	mdelay(500);
+
+	if (rtk_vlan_reset())
+	        return -1;
+
+	if (rtk_vlan_init())
+	        return -1;
+
 	paddr = of_get_property(np, "realtek,initvals", &num_initvals);
 	if (paddr) {
 		int i;
@@ -220,14 +228,6 @@ static int rtl8367s_hw_init(void)
 			rtl8367c_setAsicReg(reg, val);
 		}
 	}
-
-	mdelay(500);
-
-	if (rtk_vlan_reset())
-	        return -1;
-
-	if (rtk_vlan_init())
-	        return -1;
 
 	return 0;
 }
