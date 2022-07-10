@@ -178,6 +178,7 @@
 #define RTL8367_RTL_NO_REG			0x13c0
 #define   RTL8367_RTL_NO_8367R			0x3670
 #define   RTL8367_RTL_NO_8367M			0x3671
+#define   RTL8367_RTL_NO_8370M			0x3701
 
 #define RTL8367_RTL_VER_REG			0x13c1
 #define   RTL8367_RTL_VER_MASK			0xf
@@ -1126,6 +1127,10 @@ static int rtl8367_setup(struct rtl8366_smi *smi)
 	struct rtl8367_platform_data *pdata;
 	int err;
 	int i;
+#ifdef CONFIG_OF
+	unsigned num_initvals;
+	const __be32 *paddr;
+#endif
 
 	pdata = smi->parent->platform_data;
 
@@ -1193,6 +1198,28 @@ static int rtl8367_setup(struct rtl8366_smi *smi)
 	err = rtl8367_led_group_set_config(smi, 0, 2);
 	if (err)
 		return err;
+
+#ifdef CONFIG_OF
+	paddr = of_get_property(smi->parent->of_node, "realtek,initvals", &num_initvals);
+	if (paddr) {
+		int i;
+		typedef unsigned int u32;
+		dev_info(smi->parent, "applying initvals from DTS\n");
+
+		if (num_initvals < (2 * sizeof(*paddr)))
+			return -EINVAL;
+
+		num_initvals /= sizeof(*paddr);
+
+		for (i = 0; i < num_initvals - 1; i += 2) {
+			u32 reg = be32_to_cpup(paddr + i);
+			u32 val = be32_to_cpup(paddr + i + 1);
+
+			REG_WR(smi, reg, val);
+
+		}
+	}
+#endif
 
 	return 0;
 }
@@ -1707,6 +1734,9 @@ static int rtl8367_detect(struct rtl8366_smi *smi)
 		break;
 	case RTL8367_RTL_NO_8367M:
 		chip_name = "8367M";
+		break;
+	case RTL8367_RTL_NO_8370M:
+		chip_name = "8370M";
 		break;
 	default:
 		dev_err(smi->parent, "unknown chip number (%04x)\n", rtl_no);
