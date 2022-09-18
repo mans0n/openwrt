@@ -1,0 +1,88 @@
+--- a/drivers/net/phy/phy-core.c
++++ b/drivers/net/phy/phy-core.c
+@@ -13,7 +13,7 @@
+  */
+ const char *phy_speed_to_str(int speed)
+ {
+-	BUILD_BUG_ON_MSG(__ETHTOOL_LINK_MODE_MASK_NBITS != 92,
++	BUILD_BUG_ON_MSG(__ETHTOOL_LINK_MODE_MASK_NBITS != 94,
+ 		"Enum ethtool_link_mode_bit_indices and phylib are out of sync. "
+ 		"If a speed or mode has been added please update phy_speed_to_str "
+ 		"and the PHY settings array.\n");
+@@ -23,6 +23,8 @@ const char *phy_speed_to_str(int speed)
+ 		return "10Mbps";
+ 	case SPEED_100:
+ 		return "100Mbps";
++	case SPEED_500:
++		return "500Mbps";
+ 	case SPEED_1000:
+ 		return "1Gbps";
+ 	case SPEED_2500:
+@@ -167,6 +169,9 @@ static const struct phy_setting settings
+ 	PHY_SETTING(   1000, FULL,   1000baseT1_Full		),
+ 	PHY_SETTING(   1000, FULL,   1000baseX_Full		),
+ 	PHY_SETTING(   1000, FULL,   1000baseKX_Full		),
++	PHY_SETTING(   1000, FULL,   2500baseT_Lite_Full	),
++	/* 500M */
++	PHY_SETTING(    500, FULL,   1000baseT_Lite_Full	),
+ 	/* 100M */
+ 	PHY_SETTING(    100, FULL,    100baseT_Full		),
+ 	PHY_SETTING(    100, FULL,    100baseT1_Full		),
+--- a/include/uapi/linux/ethtool.h
++++ b/include/uapi/linux/ethtool.h
+@@ -1661,6 +1661,9 @@ enum ethtool_link_mode_bit_indices {
+ 	ETHTOOL_LINK_MODE_400000baseCR4_Full_BIT	 = 89,
+ 	ETHTOOL_LINK_MODE_100baseFX_Half_BIT		 = 90,
+ 	ETHTOOL_LINK_MODE_100baseFX_Full_BIT		 = 91,
++	/* Lite modes */
++	ETHTOOL_LINK_MODE_1000baseT_Lite_Full_BIT	 = 92,
++	ETHTOOL_LINK_MODE_2500baseT_Lite_Full_BIT	 = 93,
+ 	/* must be last entry */
+ 	__ETHTOOL_LINK_MODE_MASK_NBITS
+ };
+@@ -1759,6 +1762,7 @@ enum ethtool_link_mode_bit_indices {
+  */
+ #define SPEED_10		10
+ #define SPEED_100		100
++#define SPEED_500		500
+ #define SPEED_1000		1000
+ #define SPEED_2500		2500
+ #define SPEED_5000		5000
+--- a/net/ethtool/common.c
++++ b/net/ethtool/common.c
+@@ -200,6 +200,8 @@ const char link_mode_names[][ETH_GSTRING
+ 	__DEFINE_LINK_MODE_NAME(400000, CR4, Full),
+ 	__DEFINE_LINK_MODE_NAME(100, FX, Half),
+ 	__DEFINE_LINK_MODE_NAME(100, FX, Full),
++	__DEFINE_LINK_MODE_NAME(1000, T_Lite, Full),
++	__DEFINE_LINK_MODE_NAME(2500, T_Lite, Full),
+ };
+ static_assert(ARRAY_SIZE(link_mode_names) == __ETHTOOL_LINK_MODE_MASK_NBITS);
+ 
+@@ -235,6 +237,7 @@ static_assert(ARRAY_SIZE(link_mode_names
+ #define __LINK_MODE_LANES_T1		1
+ #define __LINK_MODE_LANES_X		1
+ #define __LINK_MODE_LANES_FX		1
++#define __LINK_MODE_LANES_T_Lite	1
+ 
+ #define __DEFINE_LINK_MODE_PARAMS(_speed, _type, _duplex)	\
+ 	[ETHTOOL_LINK_MODE(_speed, _type, _duplex)] = {		\
+@@ -348,6 +351,18 @@ const struct link_mode_info link_mode_pa
+ 	__DEFINE_LINK_MODE_PARAMS(400000, CR4, Full),
+ 	__DEFINE_LINK_MODE_PARAMS(100, FX, Half),
+ 	__DEFINE_LINK_MODE_PARAMS(100, FX, Full),
++	// __DEFINE_LINK_MODE_PARAMS(500, T2, Full),
++	// __DEFINE_LINK_MODE_PARAMS(1000, T2, Full),
++	[ETHTOOL_LINK_MODE_1000baseT_Lite_Full_BIT] = {
++		.speed	= SPEED_500,
++		.lanes	= __LINK_MODE_LANES_T_Lite,
++		.duplex = DUPLEX_FULL,
++	},
++	[ETHTOOL_LINK_MODE_2500baseT_Lite_Full_BIT] = {
++		.speed	= SPEED_1000,
++		.lanes	= __LINK_MODE_LANES_T_Lite,
++		.duplex = DUPLEX_FULL,
++	},
+ };
+ static_assert(ARRAY_SIZE(link_mode_params) == __ETHTOOL_LINK_MODE_MASK_NBITS);
+ 

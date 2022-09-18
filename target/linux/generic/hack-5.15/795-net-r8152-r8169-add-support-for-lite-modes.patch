@@ -1,0 +1,278 @@
+--- a/drivers/net/ethernet/realtek/r8169_main.c
++++ b/drivers/net/ethernet/realtek/r8169_main.c
+@@ -625,6 +625,7 @@ struct rtl8169_private {
+ 	} wk;
+ 
+ 	unsigned supports_gmii:1;
++	unsigned supports_lite_mode:1;
+ 	unsigned aspm_manageable:1;
+ 	dma_addr_t counters_phys_addr;
+ 	struct rtl8169_counters *counters;
+@@ -1907,6 +1908,54 @@ static int rtl8169_set_eee(struct net_de
+ 	return ret;
+ }
+ 
++static
++int rtl8169_get_link_ksettings(struct net_device *dev,
++			       struct ethtool_link_ksettings *cmd)
++{
++	struct rtl8169_private *tp = netdev_priv(dev);
++	int ret;
++
++	ret = phy_ethtool_get_link_ksettings(dev, cmd);
++	if (ret < 0)
++		goto out;
++
++	linkmode_mod_bit(ETHTOOL_LINK_MODE_1000baseT_Lite_Full_BIT,
++			 cmd->link_modes.supported, tp->supports_lite_mode);
++
++	if (tp->supports_lite_mode) {
++		linkmode_mod_bit(ETHTOOL_LINK_MODE_1000baseT_Lite_Full_BIT,
++				 cmd->link_modes.advertising,
++				 phy_read_paged(tp->phydev, 0x0a42, 0x14) & BIT(9));
++
++		linkmode_mod_bit(ETHTOOL_LINK_MODE_1000baseT_Lite_Full_BIT,
++				 cmd->link_modes.lp_advertising,
++				 phy_read_paged(tp->phydev, 0x0a42, 0x15) & BIT(11));
++	}
++
++out:
++	return ret;
++}
++
++static int rtl8169_set_link_ksettings(struct net_device *dev,
++				      const struct ethtool_link_ksettings *cmd)
++{
++	struct rtl8169_private *tp = netdev_priv(dev);
++
++	if (cmd->base.autoneg == AUTONEG_ENABLE &&
++	    tp->supports_gmii &&
++	    tp->supports_lite_mode) {
++		u16 reg_val = 0;
++
++		if (test_bit(ETHTOOL_LINK_MODE_1000baseT_Lite_Full_BIT,
++			     cmd->link_modes.advertising))
++			reg_val |= BIT(9);
++
++		phy_modify_paged(tp->phydev, 0x0a42, 0x14, BIT(9), reg_val);
++	}
++
++	return phy_ethtool_set_link_ksettings(dev, cmd);
++}
++
+ static void rtl8169_get_ringparam(struct net_device *dev,
+ 				  struct ethtool_ringparam *data)
+ {
+@@ -1960,8 +2009,8 @@ static const struct ethtool_ops rtl8169_
+ 	.nway_reset		= phy_ethtool_nway_reset,
+ 	.get_eee		= rtl8169_get_eee,
+ 	.set_eee		= rtl8169_set_eee,
+-	.get_link_ksettings	= phy_ethtool_get_link_ksettings,
+-	.set_link_ksettings	= phy_ethtool_set_link_ksettings,
++	.get_link_ksettings	= rtl8169_get_link_ksettings,
++	.set_link_ksettings	= rtl8169_set_link_ksettings,
+ 	.get_ringparam		= rtl8169_get_ringparam,
+ 	.get_pauseparam		= rtl8169_get_pauseparam,
+ 	.set_pauseparam		= rtl8169_set_pauseparam,
+@@ -5455,6 +5504,10 @@ static int rtl_init_one(struct pci_dev *
+ 
+ 	tp->mac_version = chipset;
+ 
++	if (tp->mac_version == RTL_GIGA_MAC_VER_40 ||
++	    tp->mac_version == RTL_GIGA_MAC_VER_46)
++		tp->supports_lite_mode = 1;
++
+ 	tp->dash_type = rtl_check_dash(tp);
+ 
+ 	tp->cp_cmd = RTL_R16(tp, CPlusCmd) & CPCMD_MASK;
+--- a/drivers/net/phy/realtek.c
++++ b/drivers/net/phy/realtek.c
+@@ -522,6 +522,9 @@ static int rtlgen_get_speed(struct phy_d
+ 	case 0x0020:
+ 		phydev->speed = SPEED_1000;
+ 		break;
++	case 0x0030:
++		phydev->speed = SPEED_500;   /* Giga Lite */
++		break;
+ 	case 0x0200:
+ 		phydev->speed = SPEED_10000;
+ 		break;
+@@ -531,6 +534,9 @@ static int rtlgen_get_speed(struct phy_d
+ 	case 0x0220:
+ 		phydev->speed = SPEED_5000;
+ 		break;
++	case 0x0230:
++		phydev->speed = SPEED_1000;  /* 2.5G Lite */
++		break;
+ 	default:
+ 		break;
+ 	}
+--- a/drivers/net/usb/r8152.c
++++ b/drivers/net/usb/r8152.c
+@@ -738,6 +738,8 @@ enum rtl_register_content {
+ 	FULL_DUP	= 0x01,
+ };
+ 
++#define is_speed_500(_speed)	(((_speed) & ( _500bps | LINK_STATUS)) == ( _500bps | LINK_STATUS))
++#define is_speed_1250(_speed)	(((_speed) & (_1250bps | LINK_STATUS)) == (_1250bps | LINK_STATUS))
+ #define is_speed_2500(_speed)	(((_speed) & (_2500bps | LINK_STATUS)) == (_2500bps | LINK_STATUS))
+ #define is_flow_control(_speed)	(((_speed) & (_tx_flow | _rx_flow)) == (_tx_flow | _rx_flow))
+ 
+@@ -937,6 +939,7 @@ struct r8152 {
+ 	unsigned int pipe_in, pipe_out, pipe_intr, pipe_ctrl_in, pipe_ctrl_out;
+ 
+ 	u32 support_2500full:1;
++	u32 support_lite_mode:1;
+ 	u32 lenovo_macpassthru:1;
+ 	u32 dell_tb_rx_agg_bug:1;
+ 	u16 ocp_base;
+@@ -1184,6 +1187,8 @@ enum tx_csum_stat {
+ #define RTL_ADVERTISED_1000_HALF		BIT(4)
+ #define RTL_ADVERTISED_1000_FULL		BIT(5)
+ #define RTL_ADVERTISED_2500_FULL		BIT(6)
++#define RTL_ADVERTISED_1000_LITE_FULL		BIT(7)
++#define RTL_ADVERTISED_2500_LITE_FULL		BIT(8)
+ 
+ /* Maximum number of multicast addresses to filter (vs. Rx-all-multicast).
+  * The RTL chips use a 64 element hash table based on the Ethernet CRC.
+@@ -6133,6 +6138,14 @@ static int rtl8152_set_speed(struct r815
+ 
+ 			if (tp->support_2500full)
+ 				support |= RTL_ADVERTISED_2500_FULL;
++
++			if (tp->support_lite_mode) {
++				support |= RTL_ADVERTISED_1000_LITE_FULL;
++
++				if (tp->support_2500full)
++					support |= RTL_ADVERTISED_2500_LITE_FULL;
++			}
++
+ 		}
+ 
+ 		if (!(advertising & support))
+@@ -6176,6 +6189,18 @@ static int rtl8152_set_speed(struct r815
+ 
+ 			if (orig != new1)
+ 				r8152_mdio_write(tp, MII_CTRL1000, new1);
++
++			if (tp->support_lite_mode) {
++				orig = ocp_reg_read(tp, 0xa428);
++				new1 = orig & ~BIT(9);
++
++				if (advertising & RTL_ADVERTISED_1000_LITE_FULL) {
++					new1 |= BIT(9);
++				}
++
++				if (orig != new1)
++					ocp_reg_write(tp, 0xa428, new1);
++			}
+ 		}
+ 
+ 		if (tp->support_2500full) {
+@@ -6189,6 +6214,18 @@ static int rtl8152_set_speed(struct r815
+ 
+ 			if (orig != new1)
+ 				ocp_reg_write(tp, OCP_10GBT_CTRL, new1);
++
++			if (tp->support_lite_mode) {
++				orig = ocp_reg_read(tp, 0xa5ea);
++				new1 = orig & ~BIT(0);
++
++				if (advertising & RTL_ADVERTISED_2500_LITE_FULL) {
++					new1 |= BIT(0);
++				}
++
++				if (orig != new1)
++					ocp_reg_write(tp, 0xa5ea, new1);
++			}
+ 		}
+ 
+ 		bmcr = BMCR_ANENABLE | BMCR_ANRESTART;
+@@ -8657,6 +8694,12 @@ int rtl8152_get_link_ksettings(struct ne
+ 	linkmode_mod_bit(ETHTOOL_LINK_MODE_2500baseT_Full_BIT,
+ 			 cmd->link_modes.supported, tp->support_2500full);
+ 
++	linkmode_mod_bit(ETHTOOL_LINK_MODE_1000baseT_Lite_Full_BIT,
++			 cmd->link_modes.supported, tp->support_lite_mode);
++
++	linkmode_mod_bit(ETHTOOL_LINK_MODE_2500baseT_Lite_Full_BIT,
++			 cmd->link_modes.supported, tp->support_lite_mode & tp->support_2500full);
++
+ 	if (tp->support_2500full) {
+ 		linkmode_mod_bit(ETHTOOL_LINK_MODE_2500baseT_Full_BIT,
+ 				 cmd->link_modes.advertising,
+@@ -8670,6 +8713,32 @@ int rtl8152_get_link_ksettings(struct ne
+ 			cmd->base.speed = SPEED_2500;
+ 	}
+ 
++	if (tp->support_lite_mode) {
++		linkmode_mod_bit(ETHTOOL_LINK_MODE_1000baseT_Lite_Full_BIT,
++				 cmd->link_modes.advertising,
++				 ocp_reg_read(tp, 0xa428) & BIT(9));
++
++		linkmode_mod_bit(ETHTOOL_LINK_MODE_1000baseT_Lite_Full_BIT,
++				 cmd->link_modes.lp_advertising,
++				 ocp_reg_read(tp, 0xa42a) & BIT(11));
++
++		if (is_speed_500(rtl8152_get_speed(tp)))
++			cmd->base.speed = SPEED_500;
++
++		if (tp->support_2500full) {
++			linkmode_mod_bit(ETHTOOL_LINK_MODE_2500baseT_Lite_Full_BIT,
++					 cmd->link_modes.advertising,
++					 ocp_reg_read(tp, 0xa5ea) & BIT(0));
++
++			linkmode_mod_bit(ETHTOOL_LINK_MODE_2500baseT_Lite_Full_BIT,
++					 cmd->link_modes.lp_advertising,
++					 ocp_reg_read(tp, 0xa5f6) & BIT(0));
++
++			if (is_speed_1250(rtl8152_get_speed(tp)))
++				cmd->base.speed = SPEED_1000;
++		}
++	}
++
+ 	mutex_unlock(&tp->control);
+ 
+ 	usb_autopm_put_interface(tp->intf);
+@@ -8717,6 +8786,14 @@ static int rtl8152_set_link_ksettings(st
+ 		     cmd->link_modes.advertising))
+ 		advertising |= RTL_ADVERTISED_2500_FULL;
+ 
++	if (test_bit(ETHTOOL_LINK_MODE_1000baseT_Lite_Full_BIT,
++		     cmd->link_modes.advertising))
++		advertising |= RTL_ADVERTISED_1000_LITE_FULL;
++
++	if (test_bit(ETHTOOL_LINK_MODE_2500baseT_Lite_Full_BIT,
++		     cmd->link_modes.advertising))
++		advertising |= RTL_ADVERTISED_2500_LITE_FULL;
++
+ 	mutex_lock(&tp->control);
+ 
+ 	ret = rtl8152_set_speed(tp, cmd->base.autoneg, cmd->base.speed,
+@@ -9452,6 +9529,11 @@ static int rtl_ops_init(struct r8152 *tp
+ 		break;
+ 	}
+ 
++	if (tp->version == RTL_VER_05 ||
++	    tp->version == RTL_VER_09 ||
++	    tp->version == RTL_VER_11)
++		tp->support_lite_mode	= 1;
++
+ 	return ret;
+ }
+ 
+@@ -9795,10 +9877,14 @@ static int rtl8152_probe(struct usb_inte
+ 		    tp->udev->speed >= USB_SPEED_SUPER) {
+ 			tp->speed = SPEED_2500;
+ 			tp->advertising |= RTL_ADVERTISED_2500_FULL;
++			if (tp->support_lite_mode)
++				tp->advertising |= RTL_ADVERTISED_2500_LITE_FULL;
+ 		} else {
+ 			tp->speed = SPEED_1000;
+ 		}
+ 		tp->advertising |= RTL_ADVERTISED_1000_FULL;
++		if (tp->support_lite_mode)
++			tp->advertising |= RTL_ADVERTISED_1000_LITE_FULL;
+ 	}
+ 	tp->duplex = DUPLEX_FULL;
+ 
