@@ -1,0 +1,222 @@
+--- a/drivers/net/usb/r8152.c
++++ b/drivers/net/usb/r8152.c
+@@ -28,6 +28,7 @@
+ #include <linux/firmware.h>
+ #include <crypto/hash.h>
+ #include <linux/usb/r8152.h>
++#include <linux/debugfs.h>
+ 
+ /* Information for net-next */
+ #define NETNEXT_VERSION		"12"
+@@ -9595,6 +9596,62 @@ u8 rtl8152_get_version(struct usb_interf
+ }
+ EXPORT_SYMBOL_GPL(rtl8152_get_version);
+ 
++static ssize_t dfs_reg(struct file *file, const char __user *user_buffer, size_t size, loff_t *offset)
++{
++	struct r8152 *tp = (struct r8152 *)file->private_data;
++	char buf[16];
++	unsigned int addr, val;
++	int len, ret;
++
++	memset(buf, 0, sizeof(buf));
++	len = min(size, sizeof(buf) - 1);
++	copy_from_user(buf, user_buffer, len);
++
++	ret = sscanf(buf, "%x %x", &addr, &val);
++	switch (ret) {
++	case 1:
++		val = ocp_reg_read(tp, addr);
++		dev_info(&tp->intf->dev, "reg read: %04x %04x\n", addr, val);
++		break;
++	case 2:
++		ocp_reg_write(tp, addr, val);
++		dev_info(&tp->intf->dev, "reg write: %04x %04x\n", addr, val);
++		break;
++	default:
++		dev_err(&tp->intf->dev, "%s failed: %s", __func__, buf);
++		break;
++	}
++
++	return size;
++}
++
++static const struct file_operations fops_reg = {
++	.owner	= THIS_MODULE,
++	.open	= simple_open,
++	.write	= dfs_reg,
++};
++
++static void dfs_create(struct r8152 *tp)
++{
++	struct dentry *dir_module, *dir_device;
++
++	dev_info(&tp->intf->dev, "%s called\n", __func__);
++	dir_module = debugfs_lookup(MODULENAME, NULL);
++	if (!dir_module)
++		dir_module = debugfs_create_dir(MODULENAME, NULL);
++	dir_device = debugfs_create_dir(dev_name(&tp->intf->dev), dir_module);
++	if (!dir_device)
++		return;
++
++	debugfs_create_file("reg", 0200, dir_device, tp, &fops_reg);
++}
++
++static void dfs_delete(struct r8152 *tp)
++{
++	// debugfs_remove_recursive(debugfs_lookup(MODULENAME, NULL));
++	debugfs_remove(debugfs_lookup(dev_name(&tp->intf->dev), debugfs_lookup(MODULENAME, NULL)));
++}
++
+ static int rtl8152_probe(struct usb_interface *intf,
+ 			 const struct usb_device_id *id)
+ {
+@@ -9783,6 +9840,8 @@ static int rtl8152_probe(struct usb_inte
+ 
+ 	netif_info(tp, probe, netdev, "%s\n", DRIVER_VERSION);
+ 
++	dfs_create(tp);
++
+ 	return 0;
+ 
+ out1:
+@@ -9808,6 +9867,7 @@ static void rtl8152_disconnect(struct us
+ 			tp->rtl_ops.unload(tp);
+ 		rtl8152_release_firmware(tp);
+ 		free_netdev(tp->netdev);
++		dfs_delete(tp);
+ 	}
+ }
+ 
+--- a/drivers/net/ethernet/realtek/r8169_main.c
++++ b/drivers/net/ethernet/realtek/r8169_main.c
+@@ -28,6 +28,7 @@
+ #include <linux/bitfield.h>
+ #include <linux/prefetch.h>
+ #include <linux/ipv6.h>
++#include <linux/debugfs.h>
+ #include <asm/unaligned.h>
+ #include <net/ip6_checksum.h>
+ 
+@@ -4858,6 +4859,103 @@ rtl8169_get_stats64(struct net_device *d
+ 	pm_runtime_put_noidle(&pdev->dev);
+ }
+ 
++static ssize_t dfs_reg(struct file *file, const char __user *user_buffer, size_t size, loff_t *offset)
++{
++	struct rtl8169_private *tp = (struct rtl8169_private *)file->private_data;
++	struct phy_device *phydev = tp->phydev;
++	struct device *d = tp_to_dev(tp);
++	char buf[16];
++	unsigned int addr, val;
++	int len, ret;
++
++	memset(buf, 0, sizeof(buf));
++	len = min(size, sizeof(buf) - 1);
++	copy_from_user(buf, user_buffer, len);
++
++	ret = sscanf(buf, "%x %x", &addr, &val);
++	switch (ret) {
++	case 1:
++		val = phy_read(phydev, addr);
++		dev_info(d, "reg read: %04x %04x\n", addr, val);
++		break;
++	case 2:
++		phy_write(phydev, addr, val);
++		dev_info(d, "reg write: %04x %04x\n", addr, val);
++		break;
++	default:
++		dev_err(d, "%s failed: %s", __func__, buf);
++		break;
++	}
++
++	return size;
++}
++
++static ssize_t dfs_reg_paged(struct file *file, const char __user *user_buffer, size_t size, loff_t *offset)
++{
++	struct rtl8169_private *tp = (struct rtl8169_private *)file->private_data;
++	struct phy_device *phydev = tp->phydev;
++	struct device *d = tp_to_dev(tp);
++	char buf[16];
++	unsigned int page, addr, val;
++	int len, ret;
++
++	memset(buf, 0, sizeof(buf));
++	len = min(size, sizeof(buf) - 1);
++	copy_from_user(buf, user_buffer, len);
++
++	ret = sscanf(buf, "%x %x %x", &page, &addr, &val);
++	switch (ret) {
++	case 2:
++		val = phy_read_paged(phydev, page, addr);
++		dev_info(d, "reg paged read: %04x %04x %04x\n", page, addr, val);
++		break;
++	case 3:
++		phy_write_paged(phydev, page, addr, val);
++		dev_info(d, "reg paged write: %04x %04x %04x\n", page, addr, val);
++		break;
++	default:
++		dev_err(d, "%s failed: %s", __func__, buf);
++		break;
++	}
++
++	return size;
++}
++
++static const struct file_operations fops_reg = {
++	.owner	= THIS_MODULE,
++	.open	= simple_open,
++	.write	= dfs_reg,
++};
++
++static const struct file_operations fops_reg_paged = {
++	.owner	= THIS_MODULE,
++	.open	= simple_open,
++	.write	= dfs_reg_paged,
++};
++
++static void dfs_create(struct rtl8169_private *tp)
++{
++	struct device *d = tp_to_dev(tp);
++	struct dentry *dir_module, *dir_device;
++
++	dev_info(d, "%s called\n", __func__);
++	dir_module = debugfs_lookup(KBUILD_MODNAME, NULL);
++	if (!dir_module)
++		dir_module = debugfs_create_dir(KBUILD_MODNAME, NULL);
++	dir_device = debugfs_create_dir(dev_name(d), dir_module);
++	if (!dir_device)
++		return;
++
++	debugfs_create_file("reg", 0200, dir_device, tp, &fops_reg);
++	debugfs_create_file("reg_paged", 0200, dir_device, tp, &fops_reg_paged);
++}
++
++static void dfs_delete(struct rtl8169_private *tp)
++{
++	// debugfs_remove_recursive(debugfs_lookup(KBUILD_MODNAME, NULL));
++	debugfs_remove(debugfs_lookup(dev_name(tp_to_dev(tp)), debugfs_lookup(KBUILD_MODNAME, NULL)));
++}
++
+ static void rtl8169_net_suspend(struct rtl8169_private *tp)
+ {
+ 	netif_device_detach(tp->dev);
+@@ -4998,6 +5096,8 @@ static void rtl_remove_one(struct pci_de
+ 
+ 	/* restore original MAC address */
+ 	rtl_rar_set(tp, tp->dev->perm_addr);
++
++	dfs_delete(tp);
+ }
+ 
+ static const struct net_device_ops rtl_netdev_ops = {
+@@ -5450,6 +5550,8 @@ static int rtl_init_one(struct pci_dev *
+ 	if (rc)
+ 		return rc;
+ 
++	dfs_create(tp);
++
+ 	netdev_info(dev, "%s, %pM, XID %03x, IRQ %d\n",
+ 		    rtl_chip_infos[chipset].name, dev->dev_addr, xid,
+ 		    pci_irq_vector(pdev, 0));
