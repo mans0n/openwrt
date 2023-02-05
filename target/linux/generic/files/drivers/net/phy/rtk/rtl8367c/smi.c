@@ -26,7 +26,7 @@
 /*******************************************************************************/
 /* define the PHY ID currently used */
 /* carlos */
-#if 0
+#if 1
 #define MDC_MDIO_PHY_ID     0  /* PHY ID 0 or 29 */
 #else
 #define MDC_MDIO_PHY_ID     29  /* PHY ID 0 or 29 */

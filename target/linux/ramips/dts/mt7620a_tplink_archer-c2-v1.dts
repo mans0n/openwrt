@@ -72,6 +72,19 @@
 		realtek,extif1 = <1 0 1 1 1 1 1 1 2>;
 		mii-bus = <&mdio0>;
 	};
+
+	rtkgsw {
+		/* Note: MDC_MDIO_OPERATION should be enabled in rtk-gsw Makefile */
+		status = "disabled";
+		compatible = "mediatek,rtk-gsw";
+		mediatek,mdio = <&mdio0>;
+		/*
+		 * This is the correct reset pin, but it seems the switch needs
+		 * longer wait time than expected. Just skip the reset procedure
+		 * as we do not actually need it.
+		 */
+		// mediatek,reset-pin = <&gpio2 1 GPIO_ACTIVE_HIGH>;
+	};
 };
 
 &spi0 {
@@ -158,7 +171,7 @@
 
 &state_default {
 	gpio {
-		groups = "i2c", "uartf", "wled", "ephy", "spi refclk";
+		groups = "i2c", "uartf", "spi refclk", "ephy", "wled";
 		function = "gpio";
 	};
 };
