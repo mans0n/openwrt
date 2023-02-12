@@ -942,6 +942,31 @@ static int rtl8380_configure_ext_rtl8218b(struct phy_device *phydev)
 	/*Disable broadcast ID*/
 	rtl821x_phy_setup_package_broadcast(phydev, false);
 
+	/* Enable Giga Lite */
+	for (i = 0; i < 8; i++) {
+		/* Set GPHY page to copper */
+		phy_write_paged(phydev, RTL821X_PAGE_GPHY, RTL821XINT_MEDIA_PAGE_SELECT, RTL821X_MEDIA_PAGE_COPPER);
+
+		/* My 500M-Full Ability Enable Option */
+		val = phy_package_port_read_paged(phydev, i, 0x0a4a, 0x11);
+		val |= (1 << 8);
+		phy_package_port_write_paged(phydev, i, 0x0a4a, 0x11, val);
+
+		/* bit[2]: configure 2-pair auto-downspeed */
+		/* bit[9]: configure retry speed down to 500M */
+		val = phy_package_port_read_paged(phydev, i, 0x0a44, 0x11);
+		val |= (1 << 9) | (1 << 2);
+		phy_package_port_write_paged(phydev, i, 0x0a44, 0x11, val);
+
+		/* For Giga Lite (per-port) */
+		val = phy_package_port_read_paged(phydev, i, 0x0a42, 0x14);
+		val |= (1 << 9);
+		phy_package_port_write_paged(phydev, i, 0x0a42, 0x14, val);
+
+		/* GPHY page to auto */
+		phy_write_paged(phydev, RTL821X_PAGE_GPHY, RTL821XINT_MEDIA_PAGE_SELECT, RTL821X_MEDIA_PAGE_AUTO);
+	}
+
 	return 0;
 }
 
@@ -955,7 +980,7 @@ static int rtl8218b_ext_match_phy_device(struct phy_device *phydev)
 	 * the pair of SGMII/1000Base-X with higher PHY-IDs
 	 */
 	if (soc_info.family == RTL8380_FAMILY_ID)
-		return phydev->phy_id == PHY_ID_RTL8218B_E && addr < 8;
+		return phydev->phy_id == PHY_ID_RTL8218B_E && addr < 24;
 	else
 		return phydev->phy_id == PHY_ID_RTL8218B_E;
 }
@@ -1445,6 +1470,31 @@ static int rtl8380_configure_rtl8214fc(struct phy_device *phydev)
 	for (i = 0; i < 4; i++) {
 		phy_write_paged(phydev, RTL83XX_PAGE_RAW, RTL8XXX_PAGE_SELECT, RTL8XXX_PAGE_MAIN);
 		phy_write_paged(phydev, RTL83XX_PAGE_RAW, RTL821XEXT_MEDIA_PAGE_SELECT, RTL821X_MEDIA_PAGE_AUTO);
+	}
+
+	/* Enable Giga Lite */
+	for (i = 0; i < 4; i++) {
+		/* Set GPHY page to copper */
+		phy_write_paged(phydev, RTL821X_PAGE_GPHY, RTL821XINT_MEDIA_PAGE_SELECT, RTL821X_MEDIA_PAGE_COPPER);
+
+		/* My 500M-Full Ability Enable Option */
+		val = phy_package_port_read_paged(phydev, i, 0x0a4a, 0x11);
+		val |= (1 << 8);
+		phy_package_port_write_paged(phydev, i, 0x0a4a, 0x11, val);
+
+		/* bit[2]: configure 2-pair auto-downspeed */
+		/* bit[9]: configure retry speed down to 500M */
+		val = phy_package_port_read_paged(phydev, i, 0x0a44, 0x11);
+		val |= (1 << 9) | (1 << 2);
+		phy_package_port_write_paged(phydev, i, 0x0a44, 0x11, val);
+
+		/* For Giga Lite (per-port) */
+		val = phy_package_port_read_paged(phydev, i, 0x0a42, 0x14);
+		val |= (1 << 9);
+		phy_package_port_write_paged(phydev, i, 0x0a42, 0x14, val);
+
+		/* GPHY page to auto */
+		phy_write_paged(phydev, RTL821X_PAGE_GPHY, RTL821XINT_MEDIA_PAGE_SELECT, RTL821X_MEDIA_PAGE_AUTO);
 	}
 
 	return 0;
