@@ -753,6 +753,7 @@ rtk_api_ret_t rtk_switch_probe(switch_chip_t *pSwitchChip)
         case 0x0597:
         case 0x6000:
         case 0x6367:
+        case 0x6642:
             *pSwitchChip = CHIP_RTL8367C;
             halCtrl = &rtl8367c_hal_Ctrl;
             break;
