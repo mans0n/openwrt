@@ -1,0 +1,275 @@
+// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
+
+#include "mt7621.dtsi"
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+
+/ {
+	compatible = "mercury,gw-me6110", "mediatek,mt7621-soc";
+	model = "Mercury GW-ME6110";
+
+	aliases {
+		led-boot = &led_power;
+		led-failsafe = &led_power;
+		led-running = &led_power;
+		led-upgrade = &led_power;
+	};
+
+	chosen {
+		bootargs = "console=ttyS0,115200";
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		wan {
+			label = "amber:wan";
+			gpios = <&switch0 0 GPIO_ACTIVE_LOW>;
+		};
+
+		lan1 {
+			label = "amber:lan1";
+			gpios = <&switch0 3 GPIO_ACTIVE_LOW>;
+		};
+
+		lan2 {
+			label = "amber:lan2";
+			gpios = <&switch0 6 GPIO_ACTIVE_LOW>;
+		};
+
+		lan3 {
+			label = "amber:lan3";
+			gpios = <&switch0 9 GPIO_ACTIVE_HIGH>;
+		};
+
+		lan4 {
+			label = "amber:lan4";
+			gpios = <&switch0 12 GPIO_ACTIVE_LOW>;
+		};
+
+		wlan2g {
+			label = "amber:wlan2g";
+			gpios = <&gpio 8 GPIO_ACTIVE_LOW>;
+			linux,default-trigger = "phy0radio";
+		};
+
+		wlan5g {
+			label = "amber:wlan5g";
+			gpios = <&gpio 6 GPIO_ACTIVE_LOW>;
+			linux,default-trigger = "phy1radio";
+		};
+
+		wps {
+			label = "amber:wps";
+			gpios = <&gpio 16 GPIO_ACTIVE_LOW>;
+		};
+
+		led_power: power {
+			label = "amber:power";
+			gpios = <&gpio 0 GPIO_ACTIVE_LOW>;
+		};
+	};
+
+	keys {
+		compatible = "gpio-keys";
+
+		wps {
+			label = "wps";
+			gpios = <&gpio 13 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_WPS_BUTTON>;
+		};
+
+		reset {
+			label = "reset";
+			gpios = <&gpio 18 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_RESTART>;
+		};
+	};
+
+	rtkgsw {
+		/* 
+		 * Note: MDC_MDIO_OPERATION should be enabled in rtk-gsw Makefile
+		 *       MDC_MDIO_PHY_ID should be set to 29 in smi.c
+		 */
+		compatible = "mediatek,rtk-gsw";
+		mediatek,mdio = <&mdio>;
+		mediatek,reset-pin = <&gpio 3 GPIO_ACTIVE_HIGH>;
+
+		realtek,initvals = <
+			/*
+			 * DSA workaround:
+			 *   Set tag mode to REAL_KEEP
+			 *   Disable VLAN
+			 */
+			0x000e 0x0830 /* PORT0_MISC_CFG */
+			0x002e 0x0830 /* PORT1_MISC_CFG */
+			0x006e 0x0830 /* PORT3_MISC_CFG */
+			0x008e 0x0830 /* PORT4_MISC_CFG */
+			0x07a8 0x0000 /* VLAN_CTRL */
+			/*
+			 * PORT0: WAN port
+			 * PORT1: LAN port #1
+			 * PORT2: N/C
+			 * PORT3: MT7621 PHY1
+			 * PORT4: MT7621 PHY0
+			 * port isolation: PORT0 <-> PORT4, PORT1 <-> PORT3
+			 */
+			0x08a2 0x0010 /* PORT_ISOLATION_PORT0_MASK */
+			0x08a3 0x0008 /* PORT_ISOLATION_PORT1_MASK */
+			0x08a5 0x0002 /* PORT_ISOLATION_PORT3_MASK */
+			0x08a6 0x0001 /* PORT_ISOLATION_PORT4_MASK */
+		>;
+	};
+};
+
+&nand {
+	status = "okay";
+
+	// mediatek,nmbm;
+	// mediatek,bmt-remap-range =
+	// 	<0x000000 0x580000>,
+	// 	<0x3180000 0x7800000>;
+
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		partition@0 {
+			label = "u-boot";
+			reg = <0x0 0x80000>;
+			read-only;
+		};
+
+		partition@80000 {
+			label = "config";
+			reg = <0x80000 0x80000>;
+			read-only;
+
+			compatible = "nvmem-cells";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			macaddr_config_40004: macaddr@40004 {
+				reg = <0x40004 0x6>;
+			};
+		};
+
+		factory: partition@100000 {
+			label = "factory";
+			reg = <0x100000 0x80000>;
+			read-only;
+		};
+
+		partition@180000 {
+			label = "firmware";
+			reg = <0x180000 0x3000000>;
+
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "kernel";
+				reg = <0x0 0x400000>;
+			};
+
+			partition@400000 {
+				label = "ubi";
+				reg = <0x400000 0x2c00000>;
+			};
+		};
+
+		partition@3180000 {
+			label = "firmware2";
+			reg = <0x3180000 0x3000000>;
+			read-only;
+		};
+
+		partition@6180000 {
+			label = "rootdata";
+			reg = <0x6180000 0x200000>;
+			read-only;
+		};
+
+		partition@6380000 {
+			label = "userdata";
+			reg = <0x6380000 0x1480000>;
+			read-only;
+		};
+
+		partition@7800000 {
+			label = "nmbm";
+			reg = <0x7800000 0x800000>;
+		};
+
+		nand@0 {
+			label = "nand";
+			reg = <0x0 0x08000000>;
+		};
+	};
+};
+
+&state_default {
+	gpio {
+		groups = "i2c", "uart3", "jtag", "wdt";
+		function = "gpio";
+	};
+};
+
+&gmac0 {
+	nvmem-cells = <&macaddr_config_40004>;
+	nvmem-cell-names = "mac-address";
+	mac-address-increment = <1>;
+};
+
+&switch0 {
+	gpio-controller;
+	#gpio-cells = <2>;
+
+	ports {
+		port@0 {
+			status = "okay";
+			label = "wan";
+			nvmem-cells = <&macaddr_config_40004>;
+			nvmem-cell-names = "mac-address";
+		};
+
+		port@1 {
+			status = "okay";
+			label = "lan1";
+		};
+
+		port@2 {
+			status = "okay";
+			label = "lan2";
+		};
+
+		port@3 {
+			status = "okay";
+			label = "lan3";
+		};
+
+		port@4 {
+			status = "okay";
+			label = "lan4";
+		};
+	};
+};
+
+&pcie {
+	status = "okay";
+};
+
+&pcie1 {
+	wifi@0,0 {
+		compatible = "mediatek,mt76";
+		reg = <0x0000 0 0 0 0>;
+		mediatek,mtd-eeprom = <&factory 0x0>;
+	};
+};
+
+&xhci {
+	status = "disabled";
+};
