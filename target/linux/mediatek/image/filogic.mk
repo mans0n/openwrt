@@ -992,6 +992,25 @@ define Device/iptime_ax3000m
 endef
 TARGET_DEVICES += iptime_ax3000m
 
+define Device/iptime_t5008se
+  DEVICE_VENDOR := ipTIME
+  DEVICE_MODEL := T5008SE
+  BOARD_NAME := mt7981-T5008SE
+  DEVICE_DTS := mt7981b-iptime-t5008se
+  DEVICE_DTS_DIR := ../dts
+  BLOCKSIZE := 128k
+  PAGESIZE := 2048
+  IMAGE_SIZE := 32768k
+  KERNEL := kernel-bin | lzma | \
+        fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb
+  KERNEL_INITRAMFS := kernel-bin | lzma | \
+        fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb with-initrd | pad-to 64k
+  IMAGES := factory.bin
+  IMAGE/factory.bin := sysupgrade-tar | append-metadata | check-size | iptime-crc32 t5008se
+  DEVICE_PACKAGES := mt7981-wo-firmware swconfig -wpad-basic-mbedtls
+endef
+TARGET_DEVICES += iptime_t5008se
+
 define Device/jcg_q30-pro
   DEVICE_VENDOR := JCG
   DEVICE_MODEL := Q30 PRO

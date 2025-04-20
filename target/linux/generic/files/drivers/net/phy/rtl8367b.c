@@ -1504,6 +1504,11 @@ static int rtl8367b_detect(struct rtl8366_smi *smi)
 			chip_name = "8367S-VB";
 			smi->rtl8367b_chip = RTL8367B_CHIP_RTL8367S_VB;
 		}
+		else if (chip_num == 0x6368) {
+			chip_name = "8370MB";
+			// smi->rtl8367b_chip = RTL8367B_CHIP_RTL8370MB;
+			smi->rtl8367b_chip = RTL8367B_CHIP_RTL8367S;
+		}
 		break;
 	case 0x0020:
 		if (chip_num == 0x6367) {
